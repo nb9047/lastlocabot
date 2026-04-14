@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>LocaBot</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--card:#22263a;--border:#2e3250;
+  --accent:#4f8ef7;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;
+  --text:#e8eaf6;--muted:#8892b0;--radius:14px;
+  --nav:62px;--top:52px;--chips:44px;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif}
+
+/* ── TOP BAR ── */
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:1000;height:var(--top);
+  background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 12px;gap:8px;
+}
+#topbar .logo{font-size:22px;flex-shrink:0}
+#search-wrap{flex:1;position:relative}
+#search-input{
+  width:100%;padding:8px 34px 8px 12px;background:var(--card);
+  border:1.5px solid var(--border);border-radius:20px;color:var(--text);
+  font-size:14px;outline:none;transition:border-color .2s
+}
+#search-input:focus{border-color:var(--accent)}
+#search-icon{position:absolute;right:10px;top:50%;transform:translateY(-50%);opacity:.45;pointer-events:none;font-size:14px}
+#search-results{
+  position:absolute;top:calc(100% + 5px);left:0;right:0;
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  z-index:3000;box-shadow:0 8px 32px #0009;overflow:hidden;display:none;max-height:300px;overflow-y:auto
+}
+#search-results.show{display:block}
+.sri{padding:11px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);font-size:13px;transition:background .15s}
+.sri:last-child{border-bottom:none}
+.sri:hover,.sri:active{background:var(--border)}
+.sri-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sri-dist{font-size:12px;color:var(--accent);margin-top:2px}
+
+/* ── CHIPS ── */
+#chips-bar{
+  position:fixed;top:var(--top);left:0;right:0;z-index:900;
+  height:var(--chips);display:flex;align-items:center;gap:6px;
+  padding:0 10px;overflow-x:auto;background:var(--surface);
+  border-bottom:1px solid var(--border);scrollbar-width:none
+}
+#chips-bar::-webkit-scrollbar{display:none}
+.chip{
+  flex-shrink:0;padding:5px 13px;border-radius:20px;font-size:12px;font-weight:700;
+  cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--muted);
+  transition:all .18s;white-space:nowrap;user-select:none
+}
+.chip.active,.chip:active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* ── MAP PAGE ── */
+#page-map{
+  position:fixed;
+  top:calc(var(--top) + var(--chips));
+  bottom:var(--nav);left:0;right:0;
+  display:block
+}
+#map{width:100%;height:100%}
+
+/* custom popup */
+.leaflet-popup-content-wrapper{
+  background:var(--card)!important;color:var(--text)!important;
+  border:1px solid var(--border)!important;border-radius:12px!important;
+  box-shadow:0 8px 24px #000a!important;padding:0!important
+}
+.leaflet-popup-content{margin:0!important}
+.leaflet-popup-tip-container{display:none}
+.pop{padding:14px 16px;min-width:200px}
+.pop-name{font-weight:700;font-size:15px;margin-bottom:3px}
+.pop-type{font-size:12px;margin-bottom:5px;opacity:.7}
+.pop-dist{font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px}
+.pop-route-btn{
+  display:flex;align-items:center;gap:6px;
+  width:100%;padding:8px 12px;border-radius:8px;
+  background:var(--accent);color:#fff;border:none;
+  cursor:pointer;font-size:13px;font-weight:700;
+  justify-content:center;transition:opacity .2s
+}
+.pop-route-btn:active{opacity:.8}
+
+/* ── INNER PAGES ── */
+.inner-page{
+  position:fixed;top:var(--top);bottom:var(--nav);left:0;right:0;
+  display:none;flex-direction:column;overflow:hidden
+}
+.inner-page.active{display:flex}
+.pg-head{padding:18px 16px 10px;flex-shrink:0}
+.pg-head h2{font-size:21px;font-weight:800;letter-spacing:-.5px}
+.pg-head p{font-size:13px;color:var(--muted);margin-top:2px}
+.scroll{flex:1;overflow-y:auto;padding:0 14px 14px;scrollbar-width:thin}
+
+/* cards */
+.card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius);padding:14px 14px 12px;margin-bottom:9px;
+  position:relative;animation:up .25s ease
+}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card-title{font-weight:700;font-size:14px;margin-bottom:2px}
+.card-sub{font-size:12px;color:var(--muted)}
+.card-del{
+  position:absolute;top:10px;right:10px;width:26px;height:26px;
+  border-radius:50%;background:#ef444420;border:none;cursor:pointer;
+  color:var(--red);font-size:13px;display:flex;align-items:center;justify-content:center
+}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;margin-top:5px}
+.b-blue{background:#4f8ef720;color:var(--accent)}
+.b-yellow{background:#f59e0b20;color:var(--yellow)}
+.b-green{background:#22c55e20;color:var(--green)}
+.b-red{background:#ef444420;color:var(--red)}
+
+/* add button */
+.add-btn{
+  width:100%;padding:13px;border-radius:var(--radius);background:var(--accent);
+  color:#fff;border:none;cursor:pointer;font-size:14px;font-weight:700;
+  margin-bottom:14px;box-shadow:0 3px 12px #4f8ef740;transition:opacity .2s;
+  display:flex;align-items:center;justify-content:center;gap:6px
+}
+.add-btn:active{opacity:.82}
+
+/* calendar */
+.cal-wrap{margin-bottom:14px}
+.cal-hd{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 14px;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius);margin-bottom:6px
+}
+.cal-month{font-weight:800;font-size:15px}
+.cal-nav{background:none;border:none;color:var(--accent);cursor:pointer;font-size:22px;padding:0 2px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cdn{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:4px 0}
+.cd{
+  aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  border-radius:7px;font-size:13px;cursor:pointer;font-weight:500;
+  transition:background .12s;position:relative
+}
+.cd:hover{background:var(--border)}
+.cd.today{color:var(--accent);font-weight:800}
+.cd.dot::after{
+  content:'';position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+  width:5px;height:5px;border-radius:50%;background:var(--accent)
+}
+.cd.empty{cursor:default}
+.cd.sel{background:var(--accent);color:#fff}
+
+/* modal */
+.overlay{
+  position:fixed;inset:0;background:#000a;z-index:2000;
+  display:flex;align-items:flex-end;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .22s
+}
+.overlay.show{opacity:1;pointer-events:all}
+.modal{
+  background:var(--surface);border-radius:22px 22px 0 0;
+  width:100%;max-width:500px;padding:22px 18px 30px;
+  transform:translateY(100%);transition:transform .28s cubic-bezier(.4,0,.2,1);
+  border-top:1px solid var(--border)
+}
+.overlay.show .modal{transform:translateY(0)}
+.modal h3{font-size:17px;font-weight:800;margin-bottom:14px}
+.modal input,.modal select{
+  width:100%;padding:11px 12px;background:var(--card);
+  border:1.5px solid var(--border);border-radius:9px;color:var(--text);
+  font-size:14px;outline:none;margin-bottom:9px;transition:border-color .2s;
+  appearance:none;-webkit-appearance:none
+}
+.modal input:focus,.modal select:focus{border-color:var(--accent)}
+.modal-label{font-size:12px;color:var(--muted);margin-bottom:4px;margin-top:2px;display:block}
+.modal-btns{display:flex;gap:9px;margin-top:4px}
+.btn-ok{flex:1;padding:12px;border-radius:9px;background:var(--accent);color:#fff;border:none;cursor:pointer;font-size:14px;font-weight:700}
+.btn-cancel{padding:12px 18px;border-radius:9px;background:var(--card);color:var(--muted);border:1px solid var(--border);cursor:pointer;font-size:14px}
+
+/* bottom nav */
+#bnav{
+  position:fixed;bottom:0;left:0;right:0;z-index:1000;
+  height:var(--nav);background:var(--surface);border-top:1px solid var(--border);
+  display:flex;align-items:center
+}
+.nb{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;cursor:pointer;color:var(--muted);border:none;background:none;padding:8px 0;
+  transition:color .18s
+}
+.nb.active{color:var(--accent)}
+.nb svg{width:22px;height:22px}
+.nb span{font-size:11px;font-weight:700}
+
+/* locate FAB */
+#fab{
+  position:fixed;right:14px;bottom:calc(var(--nav) + 12px);z-index:800;
+  width:44px;height:44px;border-radius:50%;
+  background:var(--accent);color:#fff;border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 14px #4f8ef760;font-size:20px
+}
+
+/* GPS status */
+#gps-status{
+  position:fixed;top:calc(var(--top) + var(--chips) + 8px);left:50%;
+  transform:translateX(-50%);z-index:800;
+  background:var(--surface)ee;border:1px solid var(--border);
+  color:var(--text);font-size:12px;font-weight:600;
+  padding:6px 14px;border-radius:20px;
+  display:flex;align-items:center;gap:6px;
+  box-shadow:0 3px 12px #0006;transition:opacity .4s;white-space:nowrap
+}
+#gps-status.hide{opacity:0;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-block;animation:spin .9s linear infinite}
+
+/* poi count badge */
+#poi-count{
+  position:fixed;top:calc(var(--top) + var(--chips) + 8px);right:14px;z-index:800;
+  background:var(--accent);color:#fff;font-size:11px;font-weight:800;
+  padding:4px 10px;border-radius:20px;display:none
+}
+
+/* empty */
+.empty{text-align:center;padding:44px 14px;color:var(--muted)}
+.empty .ei{font-size:44px;margin-bottom:10px}
+
+/* toast */
+#toast{
+  position:fixed;bottom:calc(var(--nav) + 12px);left:50%;
+  transform:translateX(-50%) translateY(16px);
+  background:var(--green);color:#fff;padding:9px 18px;border-radius:20px;
+  font-size:13px;font-weight:700;z-index:3000;opacity:0;transition:all .28s;
+  white-space:nowrap;pointer-events:none
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* pulse animation for user dot */
+@keyframes pulse{
+  0%{box-shadow:0 0 0 0 rgba(59,130,246,.6)}
+  70%{box-shadow:0 0 0 12px rgba(59,130,246,0)}
+  100%{box-shadow:0 0 0 0 rgba(59,130,246,0)}
+}
+
+/* POI logo icon */
+.poi-logo-wrap{
+  width:36px;height:36px;border-radius:10px;
+  overflow:hidden;background:#fff;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 8px #0005;border:1.5px solid rgba(255,255,255,.2)
+}
+.poi-logo-wrap img{width:100%;height:100%;object-fit:contain}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">📍</div>
+  <div id="search-wrap">
+    <input id="search-input" type="text" autocomplete="off" placeholder="Search places…"/>
+    <span id="search-icon">🔍</span>
+    <div id="search-results"></div>
+  </div>
+</div>
+
+<!-- CHIPS -->
+<div id="chips-bar">
+  <div class="chip active" data-cat="all">🌍 All</div>
+  <div class="chip" data-cat="fast_food">🍔 Fast Food</div>
+  <div class="chip" data-cat="cafe">☕ Café</div>
+  <div class="chip" data-cat="restaurant">🍽 Restaurant</div>
+  <div class="chip" data-cat="supermarket">🏪 Supermarket</div>
+  <div class="chip" data-cat="shop">🛒 Shops</div>
+  <div class="chip" data-cat="school">🎓 Education</div>
+  <div class="chip" data-cat="pharmacy">💊 Pharmacy</div>
+  <div class="chip" data-cat="hospital">🏥 Hospital</div>
+  <div class="chip" data-cat="atm">🏧 ATM</div>
+  <div class="chip" data-cat="park">🌳 Park</div>
+</div>
+
+<!-- MAP -->
+<div id="page-map"><div id="map"></div></div>
+
+<!-- GPS status -->
+<div id="gps-status"><span class="spin">⟳</span><span id="gps-txt">Locating you…</span></div>
+<div id="poi-count"></div>
+
+<!-- FAB -->
+<button id="fab" title="My location">🎯</button>
+
+<!-- REMINDERS PAGE -->
+<div class="inner-page" id="page-reminders">
+  <div class="pg-head">
+    <h2 id="t-rem-title">⏰ Reminders</h2>
+    <p id="t-rem-sub">Tap a date to add a reminder</p>
+  </div>
+  <div class="scroll">
+    <div class="cal-wrap" id="calendar"></div>
+    <button class="add-btn" id="btn-add-rem">＋ <span id="t-add-rem">Add Reminder</span></button>
+    <div id="rem-list"></div>
+  </div>
+</div>
+
+<!-- NEEDS PAGE -->
+<div class="inner-page" id="page-needs">
+  <div class="pg-head">
+    <h2 id="t-need-title">🛒 Needs</h2>
+    <p id="t-need-sub">We'll alert you near a store</p>
+  </div>
+  <div class="scroll">
+    <button class="add-btn" id="btn-add-need">＋ <span id="t-add-need">Add Need</span></button>
+    <div id="need-list"></div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav id="bnav">
+  <button class="nb active" data-pg="map">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+    <span id="nav-map">Map</span>
+  </button>
+  <button class="nb" data-pg="reminders">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+    <span id="nav-rem">Reminders</span>
+  </button>
+  <button class="nb" data-pg="needs">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+    <span id="nav-need">Needs</span>
+  </button>
+</nav>
+
+<!-- REMINDER MODAL -->
+<div class="overlay" id="rem-modal">
+  <div class="modal">
+    <h3 id="t-modal-rem">New Reminder</h3>
+    <input type="text" id="rem-title-inp" placeholder="Title"/>
+    <input type="date" id="rem-date-inp"/>
+    <label class="modal-label" id="t-remind-label">Remind me before:</label>
+    <select id="rem-notify-sel">
+      <option value="0" id="opt-nonotify">No reminder</option>
+      <option value="1">1 hour before</option>
+      <option value="2">2 hours before</option>
+      <option value="6">6 hours before</option>
+      <option value="12">12 hours before</option>
+      <option value="24">24 hours before</option>
+      <option value="48">48 hours before</option>
+    </select>
+    <div class="modal-btns">
+      <button class="btn-cancel" data-close="rem-modal">Cancel</button>
+      <button class="btn-ok" id="save-rem">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEED MODAL -->
+<div class="overlay" id="need-modal">
+  <div class="modal">
+    <h3 id="t-modal-need">New Need</h3>
+    <input type="text" id="need-inp" placeholder="What do you need?"/>
+    <div class="modal-btns">
+      <button class="btn-cancel" data-close="need-modal">Cancel</button>
+      <button class="btn-ok" id="save-need">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const p = new URLSearchParams(location.search);
+const LANG = p.get('lang') || 'en';
+const UID  = p.get('user_id') || '0';
+const ITAB = p.get('tab') || 'map';
+
+// ─── i18n ───────────────────────────────────────────────
+const I18N = {
+  en:{
+    map:'Map',reminders:'Reminders',needs:'Needs',
+    remTitle:'⏰ Reminders',remSub:'Tap a date to add a reminder',
+    addRem:'Add Reminder',needTitle:'🛒 Needs',needSub:"We'll alert you near a store",
+    addNeed:'Add Need',modalRem:'New Reminder',modalNeed:'New Need',
+    save:'Save',cancel:'Cancel',
+    remPh:'Title',needPh:'What do you need?',
+    noRem:'No reminders yet',noNeed:'No needs yet',
+    meters:'m away',locating:'Locating you…',gpsOk:'GPS found!',
+    gpsDenied:'Location denied — please allow in settings',
+    gpsUnavail:'GPS unavailable',gpsTimeout:'GPS timeout — retrying…',
+    loadingPOI:'Loading places…',poiDone:'places found',noPlaces:'No places found nearby',
+    searchPh:'Search places…',dLeft:'d left',today:'Today!',
+    routeBtn:'🗺 Get Directions',
+    remindLabel:'Remind me before:',
+    noNotify:'No reminder',
+    mn:['January','February','March','April','May','June','July','August','September','October','November','December'],
+    dn:['Su','Mo','Tu','We','Th','Fr','Sa']
+  },
+  uz:{
+    map:'Xarita',reminders:'Eslatmalar',needs:'Ehtiyojlar',
+    remTitle:'⏰ Eslatmalar',remSub:'Sana tanlang va eslatma qo\'shing',
+    addRem:"Eslatma qo'shish",needTitle:'🛒 Ehtiyojlar',needSub:"Do'kon yaqinida eslatamiz",
+    addNeed:"Ehtiyoj qo'shish",modalRem:'Yangi eslatma',modalNeed:'Yangi ehtiyoj',
+    save:'Saqlash',cancel:'Bekor qilish',
+    remPh:'Sarlavha',needPh:'Nima kerak?',
+    noRem:'Hali eslatmalar yo\'q',noNeed:'Hali ehtiyojlar yo\'q',
+    meters:'m',locating:'Joylashuvingiz aniqlanmoqda…',gpsOk:'GPS topildi!',
+    gpsDenied:'Joylashuvga ruxsat bering',gpsUnavail:'GPS mavjud emas',gpsTimeout:'GPS vaqt tugadi — qayta urinilmoqda…',
+    loadingPOI:'Joylar yuklanmoqda…',poiDone:'joy topildi',noPlaces:'Yaqin atrofda joy topilmadi',
+    searchPh:'Joylarni qidiring…',dLeft:'kun qoldi',today:"Bugun!",
+    routeBtn:'🗺 Yo\'l ko\'rsatish',
+    remindLabel:'Oldin eslatish:',
+    noNotify:'Eslatmasiz',
+    mn:['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'],
+    dn:['Ya','Du','Se','Ch','Pa','Ju','Sh']
+  },
+  ru:{
+    map:'Карта',reminders:'Напоминания',needs:'Потребности',
+    remTitle:'⏰ Напоминания',remSub:'Нажмите на дату чтобы добавить',
+    addRem:'Добавить напоминание',needTitle:'🛒 Потребности',needSub:'Оповестим рядом с магазином',
+    addNeed:'Добавить потребность',modalRem:'Новое напоминание',modalNeed:'Новая потребность',
+    save:'Сохранить',cancel:'Отмена',
+    remPh:'Название',needPh:'Что нужно?',
+    noRem:'Напоминаний нет',noNeed:'Потребностей нет',
+    meters:'м',locating:'Определяем местоположение…',gpsOk:'GPS найден!',
+    gpsDenied:'Разрешите доступ к геолокации',gpsUnavail:'GPS недоступен',gpsTimeout:'GPS не отвечает — повтор…',
+    loadingPOI:'Загрузка мест…',poiDone:'мест найдено',noPlaces:'Мест поблизости не найдено',
+    searchPh:'Поиск мест…',dLeft:'д осталось',today:'Сегодня!',
+    routeBtn:'🗺 Маршрут',
+    remindLabel:'Напомнить заранее:',
+    noNotify:'Без напоминания',
+    mn:['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'],
+    dn:['Вс','Пн','Вт','Ср','Чт','Пт','Сб']
+  }
+};
+const T = I18N[LANG] || I18N.en;
+
+// apply translations
+document.getElementById('search-input').placeholder = T.searchPh;
+document.getElementById('nav-map').textContent      = T.map;
+document.getElementById('nav-rem').textContent      = T.reminders;
+document.getElementById('nav-need').textContent     = T.needs;
+document.getElementById('t-rem-title').textContent  = T.remTitle;
+document.getElementById('t-rem-sub').textContent    = T.remSub;
+document.getElementById('t-add-rem').textContent    = T.addRem;
+document.getElementById('t-need-title').textContent = T.needTitle;
+document.getElementById('t-need-sub').textContent   = T.needSub;
+document.getElementById('t-add-need').textContent   = T.addNeed;
+document.getElementById('t-modal-rem').textContent  = T.modalRem;
+document.getElementById('t-modal-need').textContent = T.modalNeed;
+document.getElementById('rem-title-inp').placeholder= T.remPh;
+document.getElementById('need-inp').placeholder     = T.needPh;
+document.getElementById('t-remind-label').textContent = T.remindLabel;
+document.getElementById('opt-nonotify').textContent = T.noNotify;
+document.querySelectorAll('.btn-ok').forEach(b=>b.textContent=T.save);
+document.querySelectorAll('.btn-cancel').forEach(b=>b.textContent=T.cancel);
+document.getElementById('gps-txt').textContent      = T.locating;
+
+// ═══════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════
+let currentPg = 'map';
+const chips = document.getElementById('chips-bar');
+const fab   = document.getElementById('fab');
+
+function showPage(name) {
+  currentPg = name;
+  document.getElementById('page-map').style.display = name==='map' ? 'block' : 'none';
+  document.getElementById('page-reminders').classList.toggle('active', name==='reminders');
+  document.getElementById('page-needs').classList.toggle('active', name==='needs');
+  chips.style.display = name==='map' ? 'flex' : 'none';
+  fab.style.display   = name==='map' ? 'flex' : 'none';
+  document.getElementById('gps-status').style.display = name==='map' ? 'flex' : 'none';
+  document.getElementById('poi-count').style.display  = name==='map' ? '' : 'none';
+  document.querySelectorAll('.nb').forEach(b=>b.classList.toggle('active', b.dataset.pg===name));
+  if (name==='reminders') { renderCal(); renderRem(); }
+  if (name==='needs') renderNeeds();
+  if (name==='map' && map) setTimeout(()=>map.invalidateSize(), 50);
+}
+
+document.querySelectorAll('.nb').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.pg)));
+
+// ═══════════════════════════════════════════════════════
+// MAP + GPS
+// ═══════════════════════════════════════════════════════
+let map, userMarker, accCircle, userPos=null, watchId=null;
+let userCity = null; // FIX #2: track user's current city
+
+const gpsStatus = document.getElementById('gps-status');
+const gpsTxt    = document.getElementById('gps-txt');
+
+function setGPS(msg, spinning=true, hide=false) {
+  gpsStatus.style.display = 'flex';
+  gpsTxt.textContent = msg;
+  gpsStatus.querySelector('.spin').style.display = spinning ? 'inline-block' : 'none';
+  if (hide) setTimeout(()=>{ gpsStatus.classList.add('hide'); }, 2500);
+}
+
+function initMap() {
+  map = L.map('map', {
+    zoomControl: false,
+    attributionControl: true
+  }).setView([41.299, 69.240], 14);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '©OpenStreetMap ©CARTO',
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(map);
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  startGPS();
+}
+
+function makeUserIcon() {
+  return L.divIcon({
+    html: `<div style="
+      width:20px;height:20px;border-radius:50%;
+      background:#3b82f6;border:3px solid white;
+      box-shadow:0 2px 8px rgba(59,130,246,0.6);
+      animation:pulse 2s ease-out infinite;
+    "></div>`,
+    className: '',
+    iconSize: [20,20],
+    iconAnchor: [10,10],
+    popupAnchor: [0,-12]
+  });
+}
+
+function startGPS() {
+  if (!navigator.geolocation) {
+    setGPS('Geolocation not supported', false);
+    return;
+  }
+  setGPS(T.locating, true);
+  watchId = navigator.geolocation.watchPosition(
+    onGPSSuccess,
+    onGPSError,
+    { enableHighAccuracy: true, maximumAge: 8000, timeout: 20000 }
+  );
+}
+
+let firstFix = true;
+
+// FIX #2: reverse geocode to get city name
+async function getCityFromCoords(lat, lng) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=10`;
+    const res = await fetch(url, { headers: { 'Accept-Language': LANG } });
+    const data = await res.json();
+    const addr = data.address || {};
+    return addr.city || addr.town || addr.village || addr.county || addr.state || null;
+  } catch(e) { return null; }
+}
+
+async function onGPSSuccess(pos) {
+  const lat = pos.coords.latitude;
+  const lng = pos.coords.longitude;
+  const acc = pos.coords.accuracy;
+  userPos = [lat, lng];
+
+  if (!userMarker) {
+    map.setView([lat, lng], 14);
+
+    userMarker = L.marker([lat, lng], {
+      icon: makeUserIcon(),
+      zIndexOffset: 1000
+    }).addTo(map)
+     .bindPopup('<div class="pop"><div class="pop-name" style="color:#3b82f6">You are here</div></div>');
+
+    accCircle = L.circle([lat, lng], {
+      radius: Math.min(acc, 200),
+      color: '#3b82f6',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.07,
+      weight: 1
+    }).addTo(map);
+
+    setGPS(T.gpsOk, false, true);
+
+    // FIX #2: get city then load POI city-wide
+    userCity = await getCityFromCoords(lat, lng);
+    loadPOI('all');
+
+  } else {
+    userMarker.setLatLng([lat, lng]);
+    if (accCircle) {
+      accCircle.setLatLng([lat, lng]);
+      accCircle.setRadius(Math.min(acc, 200));
+    }
+  }
+
+  checkNearStore(lat, lng);
+  botSend({ action:'update_location', lat, lon:lng });
+}
+
+function onGPSError(err) {
+  const msgs = { 1: T.gpsDenied, 2: T.gpsUnavail, 3: T.gpsTimeout };
+  setGPS(msgs[err.code] || 'GPS error', false);
+  if (err.code === 3) {
+    setTimeout(() => {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      startGPS();
+    }, 4000);
+  }
+}
+
+document.getElementById('fab').addEventListener('click', () => {
+  if (userPos) {
+    map.flyTo(userPos, 17, { duration: 0.8 });
+    if (userMarker) userMarker.openPopup();
+  } else {
+    setGPS(T.locating, true);
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    startGPS();
+  }
+});
+
+// ═══════════════════════════════════════════════════════
+// POI — Brand logos + city-wide search
+// ═══════════════════════════════════════════════════════
+const CAT_META = {
+  fast_food:   { icon:'🍔', color:'#ef4444', label:'Fast Food' },
+  cafe:        { icon:'☕', color:'#f59e0b', label:'Café' },
+  restaurant:  { icon:'🍽', color:'#f97316', label:'Restaurant' },
+  supermarket: { icon:'🏪', color:'#3b82f6', label:'Supermarket' },
+  shop:        { icon:'🛒', color:'#8b5cf6', label:'Shop' },
+  school:      { icon:'🎓', color:'#06b6d4', label:'School' },
+  pharmacy:    { icon:'💊', color:'#10b981', label:'Pharmacy' },
+  hospital:    { icon:'🏥', color:'#f43f5e', label:'Hospital' },
+  atm:         { icon:'🏧', color:'#6366f1', label:'ATM' },
+  park:        { icon:'🌳', color:'#22c55e', label:'Park' },
+  default:     { icon:'📌', color:'#94a3b8', label:'Place' }
+};
+
+// FIX #1: Brand → logo URL mapping using Clearbit/Google Favicons
+const BRAND_LOGOS = {
+  // Fast food
+  "mcdonalds":    "https://logo.clearbit.com/mcdonalds.com",
+  "mcdonald's":   "https://logo.clearbit.com/mcdonalds.com",
+  "kfc":          "https://logo.clearbit.com/kfc.com",
+  "burger king":  "https://logo.clearbit.com/burgerking.com",
+  "subway":       "https://logo.clearbit.com/subway.com",
+  "pizza hut":    "https://logo.clearbit.com/pizzahut.com",
+  "domino's":     "https://logo.clearbit.com/dominos.com",
+  "dominos":      "https://logo.clearbit.com/dominos.com",
+  "wendy's":      "https://logo.clearbit.com/wendys.com",
+  "wendys":       "https://logo.clearbit.com/wendys.com",
+  "popeyes":      "https://logo.clearbit.com/popeyes.com",
+  "taco bell":    "https://logo.clearbit.com/tacobell.com",
+  "five guys":    "https://logo.clearbit.com/fiveguys.com",
+  "hardee's":     "https://logo.clearbit.com/hardees.com",
+  "carl's jr":    "https://logo.clearbit.com/carlsjr.com",
+  "dodo pizza":   "https://logo.clearbit.com/dodopizza.com",
+  "dodo":         "https://logo.clearbit.com/dodopizza.com",
+  // Cafes / Coffee
+  "starbucks":    "https://logo.clearbit.com/starbucks.com",
+  "costa coffee": "https://logo.clearbit.com/costa.co.uk",
+  "costa":        "https://logo.clearbit.com/costa.co.uk",
+  "gloria jean's":"https://logo.clearbit.com/gloriajeans.com",
+  "gloria jeans": "https://logo.clearbit.com/gloriajeans.com",
+  "dunkin":       "https://logo.clearbit.com/dunkindonuts.com",
+  "dunkin'":      "https://logo.clearbit.com/dunkindonuts.com",
+  "tim hortons":  "https://logo.clearbit.com/timhortons.com",
+  "peet's":       "https://logo.clearbit.com/peets.com",
+  "lavazza":      "https://logo.clearbit.com/lavazza.com",
+  // Supermarkets
+  "carrefour":    "https://logo.clearbit.com/carrefour.com",
+  "makro":        "https://logo.clearbit.com/makro.uz",
+  "korzinka":     "https://logo.clearbit.com/korzinka.uz",
+  "havas":        "https://logo.clearbit.com/havas.uz",
+  "lidl":         "https://logo.clearbit.com/lidl.com",
+  "aldi":         "https://logo.clearbit.com/aldi.com",
+  "spar":         "https://logo.clearbit.com/spar.com",
+  "walmart":      "https://logo.clearbit.com/walmart.com",
+  "tesco":        "https://logo.clearbit.com/tesco.com",
+  "auchan":       "https://logo.clearbit.com/auchan.com",
+  "metro":        "https://logo.clearbit.com/metro.de",
+  // Pharmacies
+  "apteka":       "https://logo.clearbit.com/apteka.uz",
+  "cvs":          "https://logo.clearbit.com/cvs.com",
+  "walgreens":    "https://logo.clearbit.com/walgreens.com",
+  "boots":        "https://logo.clearbit.com/boots.com",
+  // Banks / ATMs
+  "payme":        "https://logo.clearbit.com/payme.uz",
+  "click":        "https://logo.clearbit.com/click.uz",
+  "uzcard":       "https://logo.clearbit.com/uzcard.uz",
+  "kapitalbank":  "https://logo.clearbit.com/kapitalbank.uz",
+  "hamkorbank":   "https://logo.clearbit.com/hamkorbank.uz",
+  "ipak yo'li":   "https://logo.clearbit.com/ipakbank.uz",
+  "visa":         "https://logo.clearbit.com/visa.com",
+  "mastercard":   "https://logo.clearbit.com/mastercard.com",
+  // Delivery / convenience
+  "yandex":       "https://logo.clearbit.com/yandex.com",
+  "express24":    "https://logo.clearbit.com/express24.uz",
+};
+
+// Get logo URL for a place name
+function getBrandLogo(name) {
+  if (!name) return null;
+  const lower = name.toLowerCase().trim();
+  // Exact match
+  if (BRAND_LOGOS[lower]) return BRAND_LOGOS[lower];
+  // Partial match
+  for (const [brand, logo] of Object.entries(BRAND_LOGOS)) {
+    if (lower.includes(brand) || brand.includes(lower)) return logo;
+  }
+  return null;
+}
+
+// FIX #1: create POI icon with brand logo or fallback emoji
+function makePOIIcon(cat, name) {
+  const m = CAT_META[cat] || CAT_META.default;
+  const logoUrl = getBrandLogo(name);
+
+  if (logoUrl) {
+    return L.divIcon({
+      html: `<div style="
+        width:38px;height:38px;border-radius:12px;
+        background:#fff;border:2px solid ${m.color};
+        box-shadow:0 2px 10px #0006;
+        display:flex;align-items:center;justify-content:center;
+        overflow:hidden;
+      "><img src="${logoUrl}" style="width:30px;height:30px;object-fit:contain"
+        onerror="this.parentElement.innerHTML='<span style=\\'font-size:17px\\'>${m.icon}</span>'"/></div>`,
+      className: '',
+      iconSize: [38, 38],
+      iconAnchor: [19, 38],
+      popupAnchor: [0, -42]
+    });
+  }
+
+  // Fallback to colored emoji marker
+  return L.divIcon({
+    html: `<div style="
+      width:32px;height:32px;border-radius:50% 50% 50% 4px;
+      transform:rotate(-45deg);background:${m.color};
+      border:2px solid white;box-shadow:0 2px 8px #0005;
+      display:flex;align-items:center;justify-content:center;
+    "><span style="transform:rotate(45deg);font-size:15px;line-height:1">${m.icon}</span></div>`,
+    className: '',
+    iconSize: [32, 38],
+    iconAnchor: [16, 38],
+    popupAnchor: [0, -40]
+  });
+}
+
+let poiMarkers = [];
+let currentCat = 'all';
+
+function clearPOI() {
+  poiMarkers.forEach(m => { try { map.removeLayer(m); } catch(e){} });
+  poiMarkers = [];
+  document.getElementById('poi-count').style.display = 'none';
+}
+
+function dist(lat1,lon1,lat2,lon2) {
+  const R=6371000, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return Math.round(R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)));
+}
+
+function getCat(tags) {
+  if (!tags) return 'default';
+  const a=tags.amenity||'', s=tags.shop||'', l=tags.leisure||'';
+  if (a==='fast_food') return 'fast_food';
+  if (a==='cafe') return 'cafe';
+  if (a==='restaurant'||a==='bar') return 'restaurant';
+  if (a==='pharmacy') return 'pharmacy';
+  if (a==='hospital'||a==='clinic'||a==='doctors'||a==='dentist') return 'hospital';
+  if (a==='atm'||a==='bank') return 'atm';
+  if (a==='school'||a==='university'||a==='college'||a==='library'||a==='kindergarten') return 'school';
+  if (s==='supermarket'||s==='convenience'||s==='grocery') return 'supermarket';
+  if (s) return 'shop';
+  if (l) return 'park';
+  return 'default';
+}
+
+// FIX #2: build city-wide Overpass query
+function buildOverpassQuery(cat, lat, lng, city) {
+  let amenities = [], shops = [], leisures = [];
+
+  if (cat === 'all') {
+    amenities = ['fast_food','cafe','restaurant','pharmacy','hospital','atm','bank','school','university','college','kindergarten','library'];
+    shops     = ['supermarket','convenience','grocery','clothes','electronics','books','general'];
+    leisures  = ['park','garden'];
+  } else if (cat === 'fast_food')   { amenities = ['fast_food']; }
+  else if (cat === 'cafe')          { amenities = ['cafe']; }
+  else if (cat === 'restaurant')    { amenities = ['restaurant','bar']; }
+  else if (cat === 'pharmacy')      { amenities = ['pharmacy']; }
+  else if (cat === 'hospital')      { amenities = ['hospital','clinic','doctors','dentist']; }
+  else if (cat === 'atm')           { amenities = ['atm','bank']; }
+  else if (cat === 'school')        { amenities = ['school','university','college','library','kindergarten']; }
+  else if (cat === 'supermarket')   { shops = ['supermarket','convenience','grocery']; }
+  else if (cat === 'shop')          { shops = ['clothes','electronics','books','general','hardware','furniture']; }
+  else if (cat === 'park')          { leisures = ['park','garden','nature_reserve']; }
+
+  // FIX #2: use larger radius (5km) and city area when available
+  const radius = city ? 5000 : 1500;
+  const ar = `(around:${radius},${lat},${lng})`;
+
+  let union = '';
+  amenities.forEach(v => { union += `node["amenity"="${v}"]${ar};\nway["amenity"="${v}"]${ar};\n`; });
+  shops.forEach(v     => { union += `node["shop"="${v}"]${ar};\n`; });
+  leisures.forEach(v  => { union += `node["leisure"="${v}"]${ar};\n`; });
+
+  return union ? `[out:json][timeout:30];\n(\n${union});\nout center 200;` : null;
+}
+
+async function loadPOI(cat) {
+  if (!userPos) return;
+  currentCat = cat;
+  clearPOI();
+
+  const [lat, lng] = userPos;
+  setGPS(T.loadingPOI, true);
+  gpsStatus.classList.remove('hide');
+
+  const query = buildOverpassQuery(cat, lat, lng, userCity);
+  if (!query) { setGPS(T.noPlaces, false, true); return; }
+
+  let elements = [];
+
+  const mirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  ];
+
+  for (const url of mirrors) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      elements = json.elements || [];
+      if (elements.length > 0) break;
+    } catch(e) {
+      console.warn('Mirror failed:', url, e.message);
+      continue;
+    }
+  }
+
+  if (elements.length === 0) {
+    elements = await fallbackNominatim(lat, lng, cat);
+  }
+
+  renderPOI(elements, lat, lng);
+}
+
+async function fallbackNominatim(lat, lng, cat) {
+  const queries = [];
+  if (['all','fast_food'].includes(cat)) queries.push('fast food');
+  if (['all','cafe'].includes(cat)) queries.push('cafe');
+  if (['all','restaurant'].includes(cat)) queries.push('restaurant');
+  if (['all','supermarket'].includes(cat)) queries.push('supermarket');
+  if (['all','pharmacy'].includes(cat)) queries.push('pharmacy');
+  if (['all','hospital'].includes(cat)) queries.push('hospital');
+  if (['all','atm'].includes(cat)) queries.push('ATM');
+  if (['all','school'].includes(cat)) queries.push('school');
+  if (['all','park'].includes(cat)) queries.push('park');
+  if (cat === 'shop') queries.push('shop store');
+
+  const pick = cat === 'all' ? queries : [queries[0]];
+  const results = [];
+
+  // FIX #2: use larger viewbox for city-wide search
+  const spread = userCity ? 0.08 : 0.02;
+
+  for (const q of pick.slice(0,3)) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?` +
+        `q=${encodeURIComponent(q)}&format=json&limit=30` +
+        `&viewbox=${lng-spread},${lat+spread},${lng+spread},${lat-spread}&bounded=1` +
+        `&addressdetails=0&extratags=1`;
+      const res = await fetch(url, { headers:{ 'Accept-Language': LANG } });
+      const data = await res.json();
+      results.push(...data);
+    } catch(e) {}
+  }
+
+  return results.map(r => ({
+    lat: parseFloat(r.lat),
+    lon: parseFloat(r.lon),
+    tags: {
+      name: r.display_name?.split(',')[0] || r.type,
+      amenity: r.type,
+      _nominatim: true,
+      _class: r.class,
+      _type: r.type
+    }
+  }));
+}
+
+function getCatFromNominatim(tags) {
+  const t = (tags._type||'').toLowerCase();
+  const c = (tags._class||'').toLowerCase();
+  if (t==='fast_food'||t.includes('fast')) return 'fast_food';
+  if (t==='cafe'||t.includes('cafe')||t.includes('coffee')) return 'cafe';
+  if (t==='restaurant'||t==='bar'||t==='food') return 'restaurant';
+  if (t==='pharmacy') return 'pharmacy';
+  if (t==='hospital'||t==='clinic'||t==='doctor') return 'hospital';
+  if (t==='atm'||t==='bank') return 'atm';
+  if (t==='school'||t==='university'||t==='college'||t==='library') return 'school';
+  if (t==='supermarket'||t==='convenience'||t==='grocery'||c==='shop') return 'supermarket';
+  if (t==='park'||t==='garden') return 'park';
+  return 'default';
+}
+
+// FIX #3: open directions
+function openDirections(destLat, destLon, name) {
+  const origin = userPos ? `${userPos[0]},${userPos[1]}` : '';
+  const dest = `${destLat},${destLon}`;
+  // Try to open in native maps app via geo: URI, fallback to Google Maps
+  const geoUrl = `geo:${dest}?q=${dest}(${encodeURIComponent(name)})`;
+  const gmUrl = `https://www.google.com/maps/dir/${origin}/${dest}`;
+  // Telegram WebApp: open external link
+  if (tg?.openLink) {
+    tg.openLink(gmUrl);
+  } else {
+    window.open(gmUrl, '_blank');
+  }
+}
+
+function renderPOI(elements, lat, lng) {
+  let count = 0;
+  elements.slice(0, 150).forEach(el => {
+    const elLat = el.lat ?? el.center?.lat;
+    const elLon = el.lon ?? el.center?.lon;
+    if (!elLat || !elLon) return;
+
+    const tags = el.tags || {};
+    const isNominatim = tags._nominatim;
+    const cat = isNominatim ? getCatFromNominatim(tags) : getCat(tags);
+    const meta = CAT_META[cat] || CAT_META.default;
+    const name = tags.name || meta.label;
+    const d = dist(lat, lng, elLat, elLon);
+
+    // FIX #1: pass name to icon maker for logo lookup
+    const marker = L.marker([elLat, elLon], { icon: makePOIIcon(cat, name) }).addTo(map);
+
+    // FIX #3: directions button in popup
+    const popupContent = `
+      <div class="pop">
+        <div class="pop-name">${name}</div>
+        <div class="pop-type" style="color:${meta.color}">${meta.icon} ${meta.label}</div>
+        <div class="pop-dist">📏 ${d} ${T.meters}</div>
+        <button class="pop-route-btn" onclick="openDirections(${elLat},${elLon},'${name.replace(/'/g,"\\'")}')">
+          ${T.routeBtn}
+        </button>
+      </div>
+    `;
+    marker.bindPopup(popupContent);
+    poiMarkers.push(marker);
+    count++;
+  });
+
+  const cntEl = document.getElementById('poi-count');
+  if (count > 0) {
+    cntEl.style.display = 'block';
+    cntEl.textContent = count + ' ' + T.poiDone;
+    setGPS(count + ' ' + T.poiDone, false, true);
+  } else {
+    setGPS(T.noPlaces, false, true);
+  }
+}
+
+// ─── chips ─────────────────────────────────────────────
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    if (userPos) loadPOI(chip.dataset.cat);
+    else setGPS(T.locating, true);
+  });
+});
+
+// ═══════════════════════════════════════════════════════
+// SEARCH
+// ═══════════════════════════════════════════════════════
+let searchTimer;
+const si = document.getElementById('search-input');
+const sr = document.getElementById('search-results');
+
+si.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = si.value.trim();
+  if (!q) { sr.classList.remove('show'); return; }
+  searchTimer = setTimeout(() => doSearch(q), 380);
+});
+si.addEventListener('blur', () => setTimeout(()=>sr.classList.remove('show'), 200));
+
+async function doSearch(q) {
+  if (!userPos) return;
+  const [lat, lng] = userPos;
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}`
+      + `&format=json&limit=8&accept-language=${LANG}`
+      + `&viewbox=${lng-0.08},${lat+0.08},${lng+0.08},${lat-0.08}&bounded=0`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!data.length) { sr.classList.remove('show'); return; }
+    sr.innerHTML = data.slice(0,7).map(r => {
+      const d = dist(lat, lng, +r.lat, +r.lon);
+      const name = r.display_name.split(',')[0];
+      return `<div class="sri" data-lat="${r.lat}" data-lon="${r.lon}">
+        <div>
+          <div class="sri-name">${name}</div>
+          <div class="sri-dist">📏 ${d} ${T.meters}</div>
+        </div>
+      </div>`;
+    }).join('');
+    sr.classList.add('show');
+    sr.querySelectorAll('.sri').forEach(item => {
+      item.addEventListener('click', () => {
+        const lt = +item.dataset.lat, ln = +item.dataset.lon;
+        map.flyTo([lt,ln], 17, { duration:0.8 });
+        L.circleMarker([lt,ln], {
+          radius:8, color:'#7c3aed', fillColor:'#7c3aed', fillOpacity:.9, weight:2
+        }).addTo(map).bindPopup(`<div class="pop"><div class="pop-name">${si.value}</div></div>`).openPopup();
+        sr.classList.remove('show');
+        si.blur();
+      });
+    });
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════════════
+// NEARBY STORE CHECK
+// ═══════════════════════════════════════════════════════
+let lastAlert = 0;
+async function checkNearStore(lat, lng) {
+  const needs = JSON.parse(localStorage.getItem(`needs_${UID}`) || '[]');
+  if (!needs.length) return;
+  if (Date.now() - lastAlert < 120000) return;
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=shop+supermarket`
+      + `&format=json&limit=3`
+      + `&viewbox=${lng-0.002},${lat+0.002},${lng+0.002},${lat-0.002}&bounded=1`;
+    const res = await fetch(url);
+    const data = await res.json();
+    const nearby = data.filter(r => dist(lat,lng,+r.lat,+r.lon) <= 50);
+    if (nearby.length) {
+      lastAlert = Date.now();
+      botSend({ action:'nearby_store', lat, lon:lng });
+    }
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════════════
+// CALENDAR
+// ═══════════════════════════════════════════════════════
+let calY = new Date().getFullYear(), calM = new Date().getMonth();
+let selDate = null;
+
+function renderCal() {
+  const today = new Date();
+  const firstDay = new Date(calY, calM, 1).getDay();
+  const days = new Date(calY, calM+1, 0).getDate();
+  const rems = getRems();
+  const remDates = new Set(rems.map(r=>r.date));
+
+  let h = `<div class="cal-hd">
+    <button class="cal-nav" id="cal-prev">‹</button>
+    <div class="cal-month">${T.mn[calM]} ${calY}</div>
+    <button class="cal-nav" id="cal-next">›</button>
+  </div><div class="cal-grid">`;
+  T.dn.forEach(d => { h += `<div class="cdn">${d}</div>`; });
+  for (let i=0;i<firstDay;i++) h += `<div class="cd empty"></div>`;
+  for (let d=1; d<=days; d++) {
+    const ds = `${calY}-${String(calM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isT = d===today.getDate()&&calM===today.getMonth()&&calY===today.getFullYear();
+    const haR = remDates.has(ds);
+    const iSe = selDate===ds;
+    h += `<div class="cd${isT?' today':''}${haR?' dot':''}${iSe?' sel':''}" data-d="${ds}">${d}</div>`;
+  }
+  h += '</div>';
+  document.getElementById('calendar').innerHTML = h;
+
+  document.getElementById('cal-prev').onclick = () => { calM--; if(calM<0){calM=11;calY--;} renderCal(); };
+  document.getElementById('cal-next').onclick = () => { calM++; if(calM>11){calM=0;calY++;} renderCal(); };
+
+  // FIX #4: clicking a date with existing reminder shows it, otherwise opens add modal
+  document.querySelectorAll('.cd:not(.empty)').forEach(el => {
+    el.onclick = () => {
+      const ds = el.dataset.d;
+      selDate = ds;
+      // Check if there's a reminder for this date
+      const existing = getRems().filter(r => r.date === ds);
+      if (existing.length > 0) {
+        // Show existing reminders for this date by scrolling to them
+        renderRem();
+        document.getElementById('rem-list').scrollIntoView({ behavior: 'smooth' });
+        // Highlight the card briefly
+        setTimeout(() => {
+          const cards = document.querySelectorAll('#rem-list .card');
+          cards.forEach(c => {
+            if (c.querySelector('.card-sub')?.textContent?.includes(ds)) {
+              c.style.border = '2px solid var(--accent)';
+              setTimeout(() => c.style.border = '', 1500);
+            }
+          });
+        }, 200);
+      } else {
+        document.getElementById('rem-date-inp').value = ds;
+        document.getElementById('rem-title-inp').value = '';
+        openOverlay('rem-modal');
+      }
+    };
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// REMINDERS
+// ═══════════════════════════════════════════════════════
+function getRems() { return JSON.parse(localStorage.getItem(`rems_${UID}`) || '[]'); }
+function saveRems(arr) { localStorage.setItem(`rems_${UID}`, JSON.stringify(arr)); }
+
+function renderRem() {
+  const rems = getRems();
+  const el = document.getElementById('rem-list');
+  if (!rems.length) {
+    el.innerHTML = `<div class="empty"><div class="ei">⏰</div><p>${T.noRem}</p></div>`;
+    return;
+  }
+  const today = new Date(); today.setHours(0,0,0,0);
+  el.innerHTML = rems.map(r => {
+    const d = new Date(r.date); d.setHours(0,0,0,0);
+    const diff = Math.round((d - today)/86400000);
+    const badge = diff > 2
+      ? `<span class="badge b-blue">${diff} ${T.dLeft}</span>`
+      : diff > 0
+      ? `<span class="badge b-yellow">⚠ ${diff} ${T.dLeft}</span>`
+      : `<span class="badge b-red">${T.today}</span>`;
+    // FIX #4: show notify_hours if set
+    const notifyInfo = r.notify_hours && r.notify_hours > 0
+      ? `<div class="card-sub">🔔 ${r.notify_hours}h before</div>` : '';
+    return `<div class="card">
+      <div class="card-title">${r.title}</div>
+      <div class="card-sub">📅 ${r.date}</div>
+      ${notifyInfo}${badge}
+      <button class="card-del" data-id="${r.id}">✕</button>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.card-del').forEach(b => {
+    b.onclick = () => {
+      const arr = getRems().filter(r => r.id != b.dataset.id);
+      saveRems(arr);
+      renderRem(); renderCal();
+      botSend({ action:'delete_reminder', id:b.dataset.id });
+    };
+  });
+}
+
+document.getElementById('btn-add-rem').onclick = () => {
+  selDate = null;
+  document.getElementById('rem-date-inp').value = '';
+  document.getElementById('rem-title-inp').value = '';
+  document.getElementById('rem-notify-sel').value = '0';
+  openOverlay('rem-modal');
+};
+
+document.getElementById('save-rem').onclick = () => {
+  const title = document.getElementById('rem-title-inp').value.trim();
+  const date  = document.getElementById('rem-date-inp').value;
+  const notifyHours = parseInt(document.getElementById('rem-notify-sel').value) || 0;
+  if (!title || !date) return;
+  const arr = getRems();
+  arr.push({ id: Date.now(), title, date, notify_hours: notifyHours });
+  saveRems(arr);
+  closeOverlay('rem-modal');
+  renderRem(); renderCal();
+  document.getElementById('rem-title-inp').value = '';
+  document.getElementById('rem-notify-sel').value = '0';
+  toast(T.save + ' ✓');
+  botSend({ action:'save_reminder', title, date, notify_hours: notifyHours });
+};
+
+// ═══════════════════════════════════════════════════════
+// NEEDS
+// ═══════════════════════════════════════════════════════
+function getNeeds() { return JSON.parse(localStorage.getItem(`needs_${UID}`) || '[]'); }
+function saveNeeds(arr) { localStorage.setItem(`needs_${UID}`, JSON.stringify(arr)); }
+
+function renderNeeds() {
+  const needs = getNeeds();
+  const el = document.getElementById('need-list');
+  if (!needs.length) {
+    el.innerHTML = `<div class="empty"><div class="ei">🛒</div><p>${T.noNeed}</p></div>`;
+    return;
+  }
+  el.innerHTML = needs.map(n => `<div class="card">
+    <div class="card-title">${n.item}</div>
+    <span class="badge b-green">Active</span>
+    <button class="card-del" data-id="${n.id}">✕</button>
+  </div>`).join('');
+  el.querySelectorAll('.card-del').forEach(b => {
+    b.onclick = () => {
+      saveNeeds(getNeeds().filter(n=>n.id!=b.dataset.id));
+      renderNeeds();
+      botSend({ action:'delete_need', id:b.dataset.id });
+    };
+  });
+}
+
+document.getElementById('btn-add-need').onclick = () => {
+  document.getElementById('need-inp').value = '';
+  openOverlay('need-modal');
+};
+document.getElementById('save-need').onclick = () => {
+  const item = document.getElementById('need-inp').value.trim();
+  if (!item) return;
+  const arr = getNeeds();
+  arr.push({ id: Date.now(), item });
+  saveNeeds(arr);
+  closeOverlay('need-modal');
+  renderNeeds();
+  document.getElementById('need-inp').value = '';
+  toast(T.save + ' ✓');
+  botSend({ action:'save_need', item });
+};
+
+// ═══════════════════════════════════════════════════════
+// MODALS
+// ═══════════════════════════════════════════════════════
+function openOverlay(id)  { document.getElementById(id).classList.add('show'); }
+function closeOverlay(id) { document.getElementById(id).classList.remove('show'); }
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
+document.querySelectorAll('.overlay').forEach(o => o.onclick = e => { if(e.target===o) closeOverlay(o.id); });
+
+// ═══════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ═══════════════════════════════════════════════════════
+// BOT COMM
+// ═══════════════════════════════════════════════════════
+function botSend(data) {
+  try { if (tg?.sendData) tg.sendData(JSON.stringify(data)); } catch(e){}
+}
+
+// ═══════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════
+initMap();
+showPage(ITAB);
+</script>
+</body>
+</html>
